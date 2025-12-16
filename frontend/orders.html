@@ -1,0 +1,305 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Orders - Onday Boutique Studio</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <header>
+      <h1>Onday Boutique Studio</h1>
+      <nav>
+        <a href="dashboard.html">Dashboard</a>
+        <a href="customers.html">Customers</a>
+        <a href="orders.html" class="active">Orders</a>
+        <a href="payments.html">Payments</a>
+        <a href="pending.html">Pending</a>
+        <a href="#" onclick="logout(); return false;">Logout</a>
+      </nav>
+    </header>
+
+    <div class="container">
+      <div class="card">
+        <h2>Add New Order</h2>
+        <form id="orderForm">
+          <div class="form-group">
+            <label for="customer_id">Customer *</label>
+            <select id="customer_id" name="customer_id" required>
+              <option value="">Select Customer</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label for="suit_type">Suit Type *</label>
+            <select id="suit_type" name="suit_type" required>
+              <option value="">Select Type</option>
+              <option value="Salwar Suit">Salwar Suit</option>
+              <option value="Lehenga">Lehenga</option>
+              <option value="Blouse">Blouse</option>
+              <option value="Anarkali">Anarkali</option>
+              <option value="Gown">Gown</option>
+              <option value="Other">Other</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label for="fabric_details">Fabric Details</label>
+            <textarea
+              id="fabric_details"
+              name="fabric_details"
+              rows="2"
+            ></textarea>
+          </div>
+          <div class="form-group">
+            <label for="measurements">Measurements</label>
+            <textarea
+              id="measurements"
+              name="measurements"
+              rows="3"
+              placeholder="Enter measurements details"
+            ></textarea>
+          </div>
+          <div class="form-group">
+            <label for="delivery_date">Delivery Date</label>
+            <input type="date" id="delivery_date" name="delivery_date" />
+          </div>
+          <div class="form-group">
+            <label for="total_amount">Total Amount *</label>
+            <input
+              type="number"
+              id="total_amount"
+              name="total_amount"
+              step="0.01"
+              min="0"
+              required
+            />
+          </div>
+          <div class="form-group">
+            <label for="status">Status</label>
+            <select id="status" name="status">
+              <option value="pending">Pending</option>
+              <option value="stitching">Stitching</option>
+              <option value="completed">Completed</option>
+              <option value="delivered">Delivered</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label for="notes">Notes</label>
+            <textarea id="notes" name="notes" rows="2"></textarea>
+          </div>
+          <div class="btn-group">
+            <button type="submit" class="btn btn-primary">Add Order</button>
+            <button type="reset" class="btn btn-secondary">Clear</button>
+          </div>
+        </form>
+      </div>
+
+      <div class="card">
+        <h2>All Orders</h2>
+        <div class="form-group" style="margin-bottom: 1rem">
+          <select id="statusFilter" style="width: auto; display: inline-block">
+            <option value="">All Status</option>
+            <option value="pending">Pending</option>
+            <option value="stitching">Stitching</option>
+            <option value="completed">Completed</option>
+            <option value="delivered">Delivered</option>
+          </select>
+        </div>
+        <div id="ordersList" class="loading">Loading...</div>
+      </div>
+    </div>
+
+    <script src="app.js"></script>
+    <script>
+      let allOrders = [];
+      let allCustomers = [];
+
+      async function loadCustomers() {
+        const customers = await apiCall("/customers");
+        if (!customers) return;
+
+        allCustomers = customers;
+        const select = document.getElementById("customer_id");
+        select.innerHTML =
+          '<option value="">Select Customer</option>' +
+          customers
+            .map(
+              (c) => `<option value="${c.id}">${c.name} - ${c.phone}</option>`
+            )
+            .join("");
+      }
+
+      async function loadOrders() {
+        const orders = await apiCall("/orders");
+        if (!orders) return;
+
+        allOrders = orders;
+        displayOrders(orders);
+      }
+
+      function displayOrders(orders) {
+        const ordersList = document.getElementById("ordersList");
+
+        if (orders.length === 0) {
+          ordersList.innerHTML =
+            '<div class="empty-state"><p>No orders found</p></div>';
+          return;
+        }
+
+        ordersList.innerHTML = `
+        <div class="table-container">
+          <table>
+            <thead>
+              <tr>
+                <th>Customer</th>
+                <th>Suit Type</th>
+                <th>Delivery Date</th>
+                <th>Status</th>
+                <th>Total</th>
+                <th>Paid</th>
+                <th>Pending</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${orders
+                .map(
+                  (order) => `
+                <tr>
+                  <td>${order.customer?.name || "N/A"}</td>
+                  <td>${order.suit_type}</td>
+                  <td>${formatDate(order.delivery_date)}</td>
+                  <td><span class="badge badge-${order.status}">${
+                    order.status
+                  }</span></td>
+                  <td>${formatCurrency(order.total_amount)}</td>
+                  <td>${formatCurrency(order.total_paid || 0)}</td>
+                  <td>${formatCurrency(order.pending_amount || 0)}</td>
+                  <td>
+                    <button class="btn btn-small btn-primary" onclick="editOrder('${
+                      order.id
+                    }')">Edit</button>
+                    <a href="payments.html?order_id=${
+                      order.id
+                    }" class="btn btn-small btn-success">Payments</a>
+                  </td>
+                </tr>
+              `
+                )
+                .join("")}
+            </tbody>
+          </table>
+        </div>
+      `;
+      }
+
+      // Filter by status
+      document
+        .getElementById("statusFilter")
+        .addEventListener("change", (e) => {
+          const status = e.target.value;
+          const filtered = status
+            ? allOrders.filter((o) => o.status === status)
+            : allOrders;
+          displayOrders(filtered);
+        });
+
+      // Add order
+      document
+        .getElementById("orderForm")
+        .addEventListener("submit", async (e) => {
+          e.preventDefault();
+
+          const formData = {
+            customer_id: document.getElementById("customer_id").value,
+            suit_type: document.getElementById("suit_type").value,
+            fabric_details: document.getElementById("fabric_details").value,
+            measurements: document.getElementById("measurements").value,
+            delivery_date:
+              document.getElementById("delivery_date").value || null,
+            total_amount: parseFloat(
+              document.getElementById("total_amount").value
+            ),
+            status: document.getElementById("status").value,
+            notes: document.getElementById("notes").value,
+          };
+
+          const result = await apiCall("/orders", {
+            method: "POST",
+            body: JSON.stringify(formData),
+          });
+
+          if (result) {
+            showAlert("Order added successfully", "success");
+            document.getElementById("orderForm").reset();
+            loadOrders();
+          }
+        });
+
+      async function editOrder(id) {
+        const order = allOrders.find((o) => o.id === id);
+        if (!order) return;
+
+        // Populate form
+        document.getElementById("customer_id").value = order.customer_id;
+        document.getElementById("suit_type").value = order.suit_type;
+        document.getElementById("fabric_details").value =
+          order.fabric_details || "";
+        document.getElementById("measurements").value =
+          typeof order.measurements === "string"
+            ? order.measurements
+            : JSON.stringify(order.measurements);
+        document.getElementById("delivery_date").value = order.delivery_date
+          ? order.delivery_date.split("T")[0]
+          : "";
+        document.getElementById("total_amount").value = order.total_amount;
+        document.getElementById("status").value = order.status;
+        document.getElementById("notes").value = order.notes || "";
+
+        // Change form to update mode
+        const form = document.getElementById("orderForm");
+        const submitBtn = form.querySelector('button[type="submit"]');
+        submitBtn.textContent = "Update Order";
+
+        const originalHandler = form.onsubmit;
+        form.onsubmit = async (e) => {
+          e.preventDefault();
+
+          const formData = {
+            suit_type: document.getElementById("suit_type").value,
+            fabric_details: document.getElementById("fabric_details").value,
+            measurements: document.getElementById("measurements").value,
+            delivery_date:
+              document.getElementById("delivery_date").value || null,
+            total_amount: parseFloat(
+              document.getElementById("total_amount").value
+            ),
+            status: document.getElementById("status").value,
+            notes: document.getElementById("notes").value,
+          };
+
+          const result = await apiCall(`/orders/${id}`, {
+            method: "PUT",
+            body: JSON.stringify(formData),
+          });
+
+          if (result) {
+            showAlert("Order updated successfully", "success");
+            form.reset();
+            submitBtn.textContent = "Add Order";
+            form.onsubmit = originalHandler;
+            loadOrders();
+          }
+        };
+      }
+
+      document.addEventListener("DOMContentLoaded", () => {
+        checkAuth().then((authenticated) => {
+          if (authenticated) {
+            loadCustomers();
+            loadOrders();
+          }
+        });
+      });
+    </script>
+  </body>
+</html>

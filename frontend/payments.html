@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Payments - Onday Boutique Studio</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <header>
+      <h1>Onday Boutique Studio</h1>
+      <nav>
+        <a href="dashboard.html">Dashboard</a>
+        <a href="customers.html">Customers</a>
+        <a href="orders.html">Orders</a>
+        <a href="payments.html" class="active">Payments</a>
+        <a href="pending.html">Pending</a>
+        <a href="#" onclick="logout(); return false;">Logout</a>
+      </nav>
+    </header>
+
+    <div class="container">
+      <div class="card">
+        <h2>Add New Payment</h2>
+        <form id="paymentForm">
+          <div class="form-group">
+            <label for="order_id">Order *</label>
+            <select id="order_id" name="order_id" required>
+              <option value="">Select Order</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label for="amount_paid">Amount Paid *</label>
+            <input
+              type="number"
+              id="amount_paid"
+              name="amount_paid"
+              step="0.01"
+              min="0.01"
+              required
+            />
+            <small
+              id="orderInfo"
+              style="
+                color: var(--text-light);
+                margin-top: 0.5rem;
+                display: block;
+              "
+            ></small>
+          </div>
+          <div class="form-group">
+            <label for="payment_mode">Payment Mode</label>
+            <select id="payment_mode" name="payment_mode">
+              <option value="cash">Cash</option>
+              <option value="upi">UPI</option>
+              <option value="bank">Bank Transfer</option>
+              <option value="other">Other</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label for="payment_date">Payment Date</label>
+            <input type="date" id="payment_date" name="payment_date" />
+          </div>
+          <div class="form-group">
+            <label for="remarks">Remarks</label>
+            <textarea id="remarks" name="remarks" rows="2"></textarea>
+          </div>
+          <div class="btn-group">
+            <button type="submit" class="btn btn-primary">Add Payment</button>
+            <button type="reset" class="btn btn-secondary">Clear</button>
+          </div>
+        </form>
+      </div>
+
+      <div class="card">
+        <h2>All Payments</h2>
+        <div id="paymentsList" class="loading">Loading...</div>
+      </div>
+    </div>
+
+    <script src="app.js"></script>
+    <script>
+      let allPayments = [];
+      let allOrders = [];
+
+      async function loadOrders() {
+        const orders = await apiCall("/orders");
+        if (!orders) return;
+
+        allOrders = orders;
+        const select = document.getElementById("order_id");
+
+        // Filter orders with pending amount
+        const ordersWithPending = orders.filter(
+          (o) => (o.pending_amount || 0) > 0
+        );
+
+        select.innerHTML =
+          '<option value="">Select Order</option>' +
+          ordersWithPending
+            .map((o) => {
+              const customerName = o.customer?.name || "N/A";
+              const pending = o.pending_amount || 0;
+              return `<option value="${o.id}">${customerName} - ${
+                o.suit_type
+              } (Pending: ${formatCurrency(pending)})</option>`;
+            })
+            .join("");
+      }
+
+      async function loadPayments() {
+        const orderId = new URLSearchParams(window.location.search).get(
+          "order_id"
+        );
+        const endpoint = orderId
+          ? `/payments?order_id=${orderId}`
+          : "/payments";
+
+        const payments = await apiCall(endpoint);
+        if (!payments) return;
+
+        allPayments = payments;
+        displayPayments(payments);
+      }
+
+      function displayPayments(payments) {
+        const paymentsList = document.getElementById("paymentsList");
+
+        if (payments.length === 0) {
+          paymentsList.innerHTML =
+            '<div class="empty-state"><p>No payments found</p></div>';
+          return;
+        }
+
+        paymentsList.innerHTML = `
+        <div class="table-container">
+          <table>
+            <thead>
+              <tr>
+                <th>Date</th>
+                <th>Customer</th>
+                <th>Order</th>
+                <th>Amount</th>
+                <th>Mode</th>
+                <th>Remarks</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${payments
+                .map(
+                  (payment) => `
+                <tr>
+                  <td>${formatDate(payment.payment_date)}</td>
+                  <td>${
+                    payment.customer?.name ||
+                    payment.order?.customer?.name ||
+                    "N/A"
+                  }</td>
+                  <td>${payment.order?.suit_type || "N/A"}</td>
+                  <td>${formatCurrency(payment.amount_paid)}</td>
+                  <td>${payment.payment_mode}</td>
+                  <td>${payment.remarks || "-"}</td>
+                </tr>
+              `
+                )
+                .join("")}
+            </tbody>
+          </table>
+        </div>
+      `;
+      }
+
+      // Show order info when order is selected
+      document.getElementById("order_id").addEventListener("change", (e) => {
+        const orderId = e.target.value;
+        const order = allOrders.find((o) => o.id === orderId);
+        const infoEl = document.getElementById("orderInfo");
+
+        if (order) {
+          const pending = order.pending_amount || 0;
+          infoEl.textContent = `Order Total: ${formatCurrency(
+            order.total_amount
+          )} | Already Paid: ${formatCurrency(
+            order.total_paid || 0
+          )} | Pending: ${formatCurrency(pending)}`;
+        } else {
+          infoEl.textContent = "";
+        }
+      });
+
+      // Add payment
+      document
+        .getElementById("paymentForm")
+        .addEventListener("submit", async (e) => {
+          e.preventDefault();
+
+          const formData = {
+            order_id: document.getElementById("order_id").value,
+            amount_paid: parseFloat(
+              document.getElementById("amount_paid").value
+            ),
+            payment_mode: document.getElementById("payment_mode").value,
+            payment_date: document.getElementById("payment_date").value || null,
+            remarks: document.getElementById("remarks").value,
+          };
+
+          const result = await apiCall("/payments", {
+            method: "POST",
+            body: JSON.stringify(formData),
+          });
+
+          if (result) {
+            showAlert("Payment added successfully", "success");
+            document.getElementById("paymentForm").reset();
+            document.getElementById("orderInfo").textContent = "";
+            loadOrders();
+            loadPayments();
+          }
+        });
+
+      document.addEventListener("DOMContentLoaded", () => {
+        checkAuth().then((authenticated) => {
+          if (authenticated) {
+            loadOrders();
+            loadPayments();
+          }
+        });
+      });
+    </script>
+  </body>
+</html>

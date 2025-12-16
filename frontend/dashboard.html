@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Dashboard - Onday Boutique Studio</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <header>
+      <h1>Onday Boutique Studio</h1>
+      <nav>
+        <a href="dashboard.html" class="active">Dashboard</a>
+        <a href="customers.html">Customers</a>
+        <a href="orders.html">Orders</a>
+        <a href="payments.html">Payments</a>
+        <a href="pending.html">Pending</a>
+        <a href="#" onclick="logout(); return false;">Logout</a>
+      </nav>
+    </header>
+
+    <div class="container">
+      <div class="stats-grid">
+        <div class="stat-card">
+          <h3 id="totalOrders">-</h3>
+          <p>Total Active Orders</p>
+        </div>
+        <div class="stat-card">
+          <h3 id="ordersDueSoon">-</h3>
+          <p>Orders Due Soon</p>
+        </div>
+        <div class="stat-card">
+          <h3 id="pendingPayments">-</h3>
+          <p>Total Pending Payments</p>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Orders Due Soon</h2>
+        <div id="dueOrdersList" class="loading">Loading...</div>
+      </div>
+
+      <div class="card">
+        <h2>Recent Orders</h2>
+        <div id="recentOrdersList" class="loading">Loading...</div>
+      </div>
+    </div>
+
+    <script src="app.js"></script>
+    <script>
+      async function loadDashboard() {
+        try {
+          // Fetch all orders
+          const orders = await apiCall("/orders");
+          if (!orders) return;
+
+          // Filter active orders (not delivered)
+          const activeOrders = orders.filter((o) => o.status !== "delivered");
+          document.getElementById("totalOrders").textContent =
+            activeOrders.length;
+
+          // Calculate orders due soon (within next 7 days)
+          const today = new Date();
+          const nextWeek = new Date(today.getTime() + 7 * 24 * 60 * 60 * 1000);
+
+          const dueSoon = orders.filter((order) => {
+            if (!order.delivery_date || order.status === "delivered")
+              return false;
+            const deliveryDate = new Date(order.delivery_date);
+            return deliveryDate >= today && deliveryDate <= nextWeek;
+          });
+
+          document.getElementById("ordersDueSoon").textContent = dueSoon.length;
+
+          // Calculate total pending payments
+          let totalPending = 0;
+          orders.forEach((order) => {
+            if (order.pending_amount > 0) {
+              totalPending += order.pending_amount;
+            }
+          });
+          document.getElementById("pendingPayments").textContent =
+            formatCurrency(totalPending);
+
+          // Display orders due soon
+          const dueOrdersList = document.getElementById("dueOrdersList");
+          if (dueSoon.length === 0) {
+            dueOrdersList.innerHTML =
+              '<div class="empty-state"><p>No orders due soon</p></div>';
+          } else {
+            dueOrdersList.innerHTML = `
+            <div class="table-container">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Customer</th>
+                    <th>Suit Type</th>
+                    <th>Delivery Date</th>
+                    <th>Status</th>
+                    <th>Amount</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  ${dueSoon
+                    .slice(0, 10)
+                    .map(
+                      (order) => `
+                    <tr>
+                      <td>${order.customer?.name || "N/A"}</td>
+                      <td>${order.suit_type}</td>
+                      <td>${formatDate(order.delivery_date)}</td>
+                      <td><span class="badge badge-${order.status}">${
+                        order.status
+                      }</span></td>
+                      <td>${formatCurrency(order.total_amount)}</td>
+                    </tr>
+                  `
+                    )
+                    .join("")}
+                </tbody>
+              </table>
+            </div>
+          `;
+          }
+
+          // Display recent orders
+          const recentOrders = orders.slice(0, 10);
+          const recentOrdersList = document.getElementById("recentOrdersList");
+          if (recentOrders.length === 0) {
+            recentOrdersList.innerHTML =
+              '<div class="empty-state"><p>No orders yet</p></div>';
+          } else {
+            recentOrdersList.innerHTML = `
+            <div class="table-container">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Customer</th>
+                    <th>Suit Type</th>
+                    <th>Delivery Date</th>
+                    <th>Status</th>
+                    <th>Total</th>
+                    <th>Pending</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  ${recentOrders
+                    .map(
+                      (order) => `
+                    <tr>
+                      <td>${order.customer?.name || "N/A"}</td>
+                      <td>${order.suit_type}</td>
+                      <td>${formatDate(order.delivery_date)}</td>
+                      <td><span class="badge badge-${order.status}">${
+                        order.status
+                      }</span></td>
+                      <td>${formatCurrency(order.total_amount)}</td>
+                      <td>${formatCurrency(order.pending_amount || 0)}</td>
+                    </tr>
+                  `
+                    )
+                    .join("")}
+                </tbody>
+              </table>
+            </div>
+          `;
+          }
+        } catch (error) {
+          console.error("Error loading dashboard:", error);
+          showAlert("Failed to load dashboard data", "error");
+        }
+      }
+
+      document.addEventListener("DOMContentLoaded", () => {
+        checkAuth().then((authenticated) => {
+          if (authenticated) {
+            loadDashboard();
+          }
+        });
+      });
+    </script>
+  </body>
+</html>

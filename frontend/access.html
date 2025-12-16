@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Access - Onday Boutique Studio</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="access-container">
+    <h1>Onday Boutique Studio</h1>
+    <div class="card">
+      <form id="accessForm">
+        <div class="form-group">
+          <label for="secretKey">Enter Secret Key</label>
+          <input 
+            type="password" 
+            id="secretKey" 
+            name="secretKey" 
+            required 
+            autofocus
+            placeholder="Enter your secret key"
+          >
+        </div>
+        <div id="errorMessage" class="alert alert-error hidden"></div>
+        <button type="submit" class="btn btn-primary" style="width: 100%;">
+          Access System
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <script>
+    const form = document.getElementById('accessForm');
+    const errorMessage = document.getElementById('errorMessage');
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      
+      const secretKey = document.getElementById('secretKey').value;
+      errorMessage.classList.add('hidden');
+      
+      const submitBtn = form.querySelector('button[type="submit"]');
+      submitBtn.disabled = true;
+      submitBtn.textContent = 'Verifying...';
+
+      try {
+        const response = await fetch('/api/access', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json'
+          },
+          credentials: 'include',
+          body: JSON.stringify({ secretKey })
+        });
+
+        const data = await response.json();
+
+        if (response.ok) {
+          // Redirect to dashboard
+          window.location.href = '/dashboard.html';
+        } else {
+          errorMessage.textContent = data.error || 'Invalid secret key';
+          errorMessage.classList.remove('hidden');
+          submitBtn.disabled = false;
+          submitBtn.textContent = 'Access System';
+        }
+      } catch (error) {
+        errorMessage.textContent = 'Network error. Please try again.';
+        errorMessage.classList.remove('hidden');
+        submitBtn.disabled = false;
+        submitBtn.textContent = 'Access System';
+      }
+    });
+  </script>
+</body>
+</html>
+

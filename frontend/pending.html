@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Pending Payments - Onday Boutique Studio</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <header>
+      <h1>Onday Boutique Studio</h1>
+      <nav>
+        <a href="dashboard.html">Dashboard</a>
+        <a href="customers.html">Customers</a>
+        <a href="orders.html">Orders</a>
+        <a href="payments.html">Payments</a>
+        <a href="pending.html" class="active">Pending</a>
+        <a href="#" onclick="logout(); return false;">Logout</a>
+      </nav>
+    </header>
+
+    <div class="container">
+      <div class="card">
+        <h2>Pending Payments (per Customer)</h2>
+        <div id="pendingList" class="loading">Loading...</div>
+      </div>
+    </div>
+
+    <script src="app.js"></script>
+    <script>
+      async function loadPending() {
+        const pendingList = document.getElementById("pendingList");
+        pendingList.textContent = "Loading...";
+
+        const data = await apiCall("/reports/pending-payments");
+        if (!data) return;
+
+        if (data.length === 0) {
+          pendingList.innerHTML =
+            '<div class="empty-state"><p>No pending payments 🎉</p></div>';
+          return;
+        }
+
+        // Flatten rows for table view
+        const rows = [];
+        data.forEach((item) => {
+          const cust = item.customer || {};
+          (item.orders || []).forEach((order) => {
+            const payments =
+              order.payments && order.payments.length
+                ? order.payments
+                    .map(
+                      (p) =>
+                        `${formatDate(p.payment_date)} • ${formatCurrency(
+                          p.amount_paid
+                        )} (${p.payment_mode || "cash"})${
+                          p.remarks ? " - " + p.remarks : ""
+                        }`
+                    )
+                    .join(" | ")
+                : "No payments yet";
+
+            rows.push({
+              customer: cust.name || "N/A",
+              phone: cust.phone || "",
+              suit: order.suit_type || "",
+              delivery: formatDate(order.delivery_date),
+              status: order.status,
+              total: formatCurrency(order.total_amount || 0),
+              paid: formatCurrency(order.total_paid || 0),
+              pending: formatCurrency(order.pending_amount || 0),
+              payments,
+              notes: order.notes || "",
+            });
+          });
+        });
+
+        pendingList.innerHTML = `
+          <div class="table-container">
+            <table>
+              <thead>
+                <tr>
+                  <th>Customer</th>
+                  <th>Phone</th>
+                  <th>Suit</th>
+                  <th>Delivery</th>
+                  <th>Status</th>
+                  <th>Total</th>
+                  <th>Paid</th>
+                  <th>Pending</th>
+                  <th>Payments</th>
+                  <th>Notes</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${rows
+                  .map(
+                    (r) => `
+                  <tr>
+                    <td>${r.customer}</td>
+                    <td>${r.phone}</td>
+                    <td>${r.suit}</td>
+                    <td>${r.delivery}</td>
+                    <td><span class="badge badge-${r.status}">${
+                      r.status
+                    }</span></td>
+                    <td>${r.total}</td>
+                    <td>${r.paid}</td>
+                    <td>${r.pending}</td>
+                    <td>${r.payments}</td>
+                    <td>${r.notes || "-"}</td>
+                  </tr>`
+                  )
+                  .join("")}
+              </tbody>
+            </table>
+          </div>
+        `;
+      }
+
+      document.addEventListener("DOMContentLoaded", () => {
+        checkAuth().then((authenticated) => {
+          if (authenticated) {
+            loadPending();
+          }
+        });
+      });
+    </script>
+  </body>
+</html>
